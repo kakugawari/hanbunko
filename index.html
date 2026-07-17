@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#16202f">
+<meta name="description" content="ピザも、パン生地も、カンパーニュも。目分量だけで、ぴったり半分に切る。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
+<link rel="apple-touch-icon" href="apple-touch-icon-180.png">
+<meta name="apple-mobile-web-app-title" content="半分こ">
+<meta name="mobile-web-app-capable" content="yes">
+<title>半分こ</title>
+<style>
+  :root{
+    --ai:      #16202f;   /* 藍 ground */
+    --ai-2:    #1e2c3f;   /* panel */
+    --ai-3:    #2b3d54;   /* rule */
+    --brass:   #c9a227;   /* 真鍮 */
+    --brass-l: #e6cf7a;
+    --cream:   #f3e3c8;
+    --shu:     #d7402b;   /* 朱 */
+    --text:    #e8e2d4;
+    --dim:     #8496ab;
+    --mincho:  "Hiragino Mincho ProN","Yu Mincho","YuMincho","Shippori Mincho","Noto Serif JP",serif;
+    --gothic:  "Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;
+    --mono:    ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--ai); color:var(--text); font-family:var(--gothic);
+    display:flex; flex-direction:column; align-items:center;
+    padding:env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 12px);
+    overflow-x:hidden; user-select:none; -webkit-user-select:none;
+  }
+  header{width:100%;max-width:520px;display:flex;align-items:baseline;gap:10px;padding:14px 2px 8px}
+  h1{font-family:var(--mincho);font-size:26px;font-weight:600;letter-spacing:.22em;margin:0;color:var(--cream)}
+  .seed{font-family:var(--mono);font-size:11px;color:var(--dim);margin-left:auto;letter-spacing:.06em}
+
+  .task{
+    width:100%;max-width:520px;font-family:var(--mincho);font-size:15px;letter-spacing:.08em;
+    line-height:1.55;
+    color:var(--brass-l);border-left:2px solid var(--brass);padding:2px 0 2px 10px;margin-bottom:10px;
+    min-height:22px;
+  }
+
+  #stage{width:100%;max-width:520px;aspect-ratio:1/1;flex:0 0 auto;position:relative;touch-action:none}
+  canvas{width:100%;height:100%;display:block;border-radius:14px;background:
+    radial-gradient(120% 100% at 50% 25%, #223349 0%, #16202f 70%);
+    box-shadow:inset 0 0 0 1px var(--ai-3);}
+
+  .scaleWrap{width:100%;max-width:520px;margin-top:6px}
+  svg{width:100%;display:block;overflow:visible}
+
+  .readout{
+    display:flex;justify-content:center;gap:18px;font-family:var(--mono);font-size:12px;
+    color:var(--dim);letter-spacing:.06em;margin-top:2px;min-height:16px;
+  }
+  .readout b{color:var(--cream);font-weight:500}
+
+  .verdict{
+    font-family:var(--mincho);font-size:20px;letter-spacing:.14em;text-align:center;
+    min-height:46px;margin-top:6px;color:var(--cream);
+    opacity:0;transform:translateY(4px);transition:opacity .35s,transform .35s;
+  }
+  .verdict.on{opacity:1;transform:none}
+  .verdict .stars{color:var(--brass-l);letter-spacing:.1em}
+
+  .bar{width:100%;max-width:520px;display:flex;gap:8px;margin-top:12px}
+  button{
+    flex:1;appearance:none;border:1px solid var(--ai-3);background:var(--ai-2);color:var(--text);
+    font-family:var(--mincho);font-size:14px;letter-spacing:.14em;padding:13px 4px;border-radius:9px;
+    transition:background .15s,border-color .15s,opacity .15s;cursor:pointer;
+  }
+  button:active{background:#26374d}
+  button:disabled{opacity:.32}
+  button.key{border-color:var(--brass);color:var(--brass-l)}
+  button:focus-visible{outline:2px solid var(--brass-l);outline-offset:2px}
+
+  .modes{width:100%;max-width:520px;display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .modes label{
+    flex:1 1 44%;display:flex;align-items:center;justify-content:center;gap:7px;
+    border:1px solid var(--ai-3);border-radius:9px;padding:12px 4px;font-size:12.5px;
+    letter-spacing:.1em;color:var(--dim);cursor:pointer;transition:.15s;
+  }
+  .modes input{display:none}
+  .modes label:has(input:checked){border-color:var(--shu);color:var(--cream);background:#2a2130}
+  .modes .dot{width:9px;height:9px;border-radius:50%;background:var(--ai-3)}
+  .modes label:has(input:checked) .dot{background:var(--shu)}
+
+  .hint{font-size:12px;color:#93a6bc;letter-spacing:.06em;text-align:center;margin-top:12px;line-height:1.75}
+  .hint b{font-weight:600}
+  @media (max-height:740px){
+    header{padding:8px 2px 5px}
+    h1{font-size:22px}
+    .scaleWrap{max-width:430px}
+    .verdict{min-height:38px;font-size:18px}
+    .modes label{padding:9px 4px}
+    .hint{margin-top:8px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>半分こ</h1>
+  <span class="seed" id="seed">#0000</span>
+</header>
+
+<div class="task" id="task">ピザも サラミも ぴったり半分に</div>
+
+<div id="stage"><canvas id="cv"></canvas></div>
+
+<div class="scaleWrap">
+  <svg id="scale" viewBox="0 0 520 164" aria-label="天秤"></svg>
+</div>
+<div class="readout" id="readout"></div>
+<div class="verdict" id="verdict"></div>
+
+<div class="bar">
+  <button id="again" disabled>切りなおす</button>
+  <button id="ghost" disabled>答え合わせ</button>
+  <button id="next" class="key">次のケーキ</button>
+</div>
+
+<div class="modes">
+  <label><input type="radio" name="m" value="pizza" checked><span class="dot"></span>ピザ</label>
+  <label><input type="radio" name="m" value="wheel"><span class="dot"></span>ふしぎな8切れ</label>
+  <label><input type="radio" name="m" value="dough"><span class="dot"></span>パン生地</label>
+  <label><input type="radio" name="m" value="pain"><span class="dot"></span>カンパーニュ</label>
+</div>
+
+<p class="hint" id="hint"></p>
+
+<script>
+'use strict';
+
+/* ---------- 疑似乱数（シード決定性：同じ番号 = 同じケーキ） ---------- */
+function xorshift32(seed){
+  let s = seed >>> 0 || 1;
+  return function(){
+    s ^= s << 13; s >>>= 0;
+    s ^= s >>> 17;
+    s ^= s << 5;  s >>>= 0;
+    return s / 4294967296;
+  };
+}
+
+/* ---------- 幾何 ---------- */
+const shoelace = p => {
+  let a = 0;
+  for (let i = 0; i < p.length; i++){
+    const q = p[(i+1) % p.length];
+    a += p[i].x * q.y - q.x * p[i].y;
+  }
+  return Math.abs(a) / 2;
+};
+
+// 半平面 n·x + c <= 0 側を残す（Sutherland–Hodgman）
+function clipHalf(poly, nx, ny, c){
+  const out = [];
+  for (let i = 0; i < poly.length; i++){
+    const p = poly[i], q = poly[(i+1) % poly.length];
+    const dp = nx*p.x + ny*p.y + c, dq = nx*q.x + ny*q.y + c;
+    if (dp <= 0) out.push(p);
+    if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)){
+      const t = dp / (dp - dq);
+      out.push({x: p.x + t*(q.x - p.x), y: p.y + t*(q.y - p.y)});
+    }
+  }
+  return out;
+}
+
+function inside(poly, x, y){
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++){
+    const a = poly[i], b = poly[j];
+    if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) hit = !hit;
+  }
+  return hit;
+}
+
+/* ---------- ケーキ生成：極座標＋周期ノイズ ---------- */
+function octave(rnd, k){
+  const v = Array.from({length: k}, () => rnd() * 2 - 1);
+  return t => {                       // t: 0..1 で一周
+    const f = t * k, i = Math.floor(f), a = v[i % k], b = v[(i+1) % k];
+    const m = (1 - Math.cos((f - i) * Math.PI)) / 2;
+    return a * (1 - m) + b * m;
+  };
+}
+
+function placeTops(rnd, poly, R, want){
+  const tops = [];
+  let guard = 0;
+  while (tops.length < want && guard++ < 9000){
+    const x = (rnd()*2-1) * R * 1.15, y = (rnd()*2-1) * R * 1.15;
+    if (!inside(poly, x, y)) continue;
+    if (!inside(poly, x+34, y) || !inside(poly, x-34, y) ||
+        !inside(poly, x, y+34) || !inside(poly, x, y-34)) continue;   // 耳と切り口を避ける
+    if (tops.some(t => Math.hypot(t.x - x, t.y - y) < 44)) continue;
+    const fat = [];
+    for (let k = 0; k < 3; k++) fat.push({x: (rnd()*2-1)*0.48, y: (rnd()*2-1)*0.48,
+                                          r: 0.07 + rnd()*0.07});
+    tops.push({x, y, rot: rnd() * Math.PI * 2, fat});
+  }
+  if (tops.length % 2) tops.pop();               // 奇数なら1枚は誰かが食べた
+  return tops;
+}
+
+// サラミも等分できる角度が、何度ぶんあるか。
+// 稀に「理屈では解けるが 0.2度しかない」配置が出るので、それを出さないための検査
+function topWindow(shape){
+  let hit = 0;
+  for (let i = 0; i < 180; i++){
+    const th = i / 180 * Math.PI, nx = Math.cos(th), ny = Math.sin(th);
+    const r = split(shape, nx, ny, balancedOffset(shape, nx, ny));
+    if (r.topA === r.topB) hit++;
+  }
+  return hit;
+}
+
+const segCross = (a, b, c, d) => {
+  const s = (p, q, r) => Math.sign((q.x-p.x)*(r.y-p.y) - (q.y-p.y)*(r.x-p.x));
+  return s(a,b,c) !== s(a,b,d) && s(c,d,a) !== s(c,d,b);
+};
+
+function makePizza(seed, wantTops){
+  const rnd = xorshift32(seed * 2654435761);
+  // 丸い縁。手作りなので、ほんの少しだけ歪む
+  const w1 = octave(rnd, 4), w2 = octave(rnd, 9);
+  const R = 150;
+  const rim = th => {
+    const t = (th / (Math.PI*2)) % 1;
+    return R * (1 + 0.045*w1((t+1)%1) + 0.018*w2((t+1)%1));
+  };
+  const onRim = th => ({x: Math.cos(th) * rim(th), y: Math.sin(th) * rim(th)});
+
+  // 食べられた扇。切り口は中心をきれいに通っていない
+  const phi0 = rnd() * Math.PI * 2;
+  const span = (55 + rnd() * 95) * Math.PI / 180;
+  const phi1 = phi0 + span;
+  const near = () => {
+    const a = rnd() * Math.PI * 2, d = rnd() * 0.26 * R;
+    return {x: Math.cos(a) * d, y: Math.sin(a) * d};
+  };
+  let A = near(), B = rnd() < 0.45 ? null : near();   // 2回に分けて切られた跡
+
+  const P0 = onRim(phi0), P3 = onRim(phi1);
+  if (B && segCross(P0, A, B, P3)) { const t = A; A = B; B = t; }  // 切り口の交差を防ぐ
+
+  const poly = [];
+  const N = 190;
+  for (let i = 0; i <= N; i++){                        // 残っている丸い縁
+    const th = phi1 + (Math.PI*2 - span) * (i / N);
+    poly.push(onRim(th));
+  }
+  const crust = poly.slice();                          // 耳。切り口には耳が無い
+  poly.push(A);                                        // 切り口（まっすぐ）
+  if (B) poly.push(B);
+
+  let cx = 0, cy = 0;
+  for (const p of poly){ cx += p.x; cy += p.y; }
+  cx /= poly.length; cy /= poly.length;
+
+  // サラミは散らばっている。耳には乗らない
+  let tops = [];
+  if (wantTops){
+    const area = shoelace(poly);
+    let best = [], bestW = -1;
+    for (let a = 0; a < 6; a++){
+      const want = [6, 8, 10][Math.floor(rnd() * 3)] - (a >= 4 ? 2 : 0);
+      const t = placeTops(rnd, poly, R, want);
+      if (t.length < 4) continue;
+      const w = topWindow({poly, tops: t, area});
+      if (w > bestW){ bestW = w; best = t; }
+      if (w >= 8) break;          // 正解が 8度ぶんあれば、人が見つけられる
+    }
+    tops = best;
+  }
+
+  // チーズの焼き色
+  const flour = [];
+  for (let i = 0; i < 340 && flour.length < 60; i++){
+    const x = (rnd()*2-1) * R * 1.1, y = (rnd()*2-1) * R * 1.1;
+    if (inside(poly, x, y)) flour.push({x, y, r: 2 + rnd()*7, a: 0.08 + rnd()*0.2});
+  }
+
+  for (const p of poly){ p.x -= cx; p.y -= cy; }       // 耳は poly と同じ点を共有している
+  for (const b of tops){ b.x -= cx; b.y -= cy; }
+  for (const f of flour){ f.x -= cx; f.y -= cy; }
+  return {poly, tops, flour, coupe: [], crust, rings: [], seed, area: shoelace(poly)};
+}
+
+// パン生地。まだ丸められる前の、ぐにゃりとした塊
+function makeDough(seed){
+  const rnd = xorshift32(seed * 40503 + 7);
+  const doughG = Math.round((520 + rnd() * 260) / 20) * 20;      // この生地の重さ
+  const o1 = octave(rnd, 5), o2 = octave(rnd, 11), o3 = octave(rnd, 23);
+  const R = 148, N = 210, poly = [];
+  for (let i = 0; i < N; i++){
+    const t = i / N, th = t * Math.PI * 2;
+    const r = R * (1 + 0.28*o1(t) + 0.12*o2(t) + 0.05*o3(t));
+    poly.push({x: Math.cos(th) * r, y: Math.sin(th) * r});
+  }
+  let cx = 0, cy = 0;
+  for (const p of poly){ cx += p.x; cy += p.y; }
+  cx /= N; cy /= N;
+  for (const p of poly){ p.x -= cx; p.y -= cy; }
+
+  const flour = [];                                    // 打ち粉
+  for (let i = 0; i < 260 && flour.length < 120; i++){
+    const x = (rnd()*2-1) * R * 1.25, y = (rnd()*2-1) * R * 1.25;
+    if (inside(poly, x, y)) flour.push({x, y, r: 0.8 + rnd()*1.9, a: 0.2 + rnd()*0.45});
+  }
+  const area = shoelace(poly);
+  return {poly, tops: [], flour, coupe: [], crust: [], rings: [], seed, area,
+          doughG, ballG: doughG / 4, density: doughG / area};
+}
+
+// カンパーニュ。丸くて、素朴で、クープが入っている
+function makeBoule(seed){
+  const rnd = xorshift32(seed * 22695477 + 13);
+  const o1 = octave(rnd, 5), o2 = octave(rnd, 11);
+  const R = 152, N = 200, poly = [];
+  for (let i = 0; i < N; i++){
+    const t = i / N, th = t * Math.PI * 2;
+    const r = R * (1 + 0.07*o1(t) + 0.028*o2(t));
+    poly.push({x: Math.cos(th) * r, y: Math.sin(th) * r});
+  }
+  let cx = 0, cy = 0;
+  for (const q of poly){ cx += q.x; cy += q.y; }
+  cx /= N; cy /= N;
+  for (const q of poly){ q.x -= cx; q.y -= cy; }
+
+  // 発酵かごの跡。同心円の尾根に粉がたまる
+  const rings = [];
+  for (let rr = R * 0.965; rr > 9; rr -= 9 + rnd() * 2.6) rings.push(rr);
+
+  // クープ。開いて中身が焼ける。飾りだが、ここに沿って切りたくなる。それが罠
+  const coupe = [], turn = rnd() * Math.PI * 2;
+  const kind = rnd();
+  const slash = (ang, off, len, w) => {
+    const c = Math.cos(ang), n = Math.sin(ang);
+    coupe.push({a: {x: -c*len - n*off, y: -n*len + c*off},
+                b: {x:  c*len - n*off, y:  n*len + c*off}, ang, w});
+  };
+  if (kind < 0.34){ slash(turn, 0, R*0.60, 17); slash(turn + Math.PI/2, 0, R*0.60, 17); } // 十字
+  else if (kind < 0.67){ slash(turn, 0, R*0.72, 21); }                                    // 一本
+  else { for (let i = -1; i <= 1; i++) slash(turn, i * R*0.34, R*0.46, 12); }             // 三本
+
+  const flour = [];                                    // 打ち粉のむら
+  for (let i = 0; i < 520 && flour.length < 210; i++){
+    const x = (rnd()*2-1) * R * 1.1, y = (rnd()*2-1) * R * 1.1;
+    if (inside(poly, x, y)) flour.push({x, y, r: 1 + rnd()*4.2, a: 0.08 + rnd()*0.3});
+  }
+
+  const area = shoelace(poly);
+  const loafG = Math.round((760 + rnd() * 460) / 50) * 50;      // この一本の重さ
+  // お題は 3 つ。合計を全体の 6〜7 割に抑えて、切りすぎても最後まで焼き上がるように
+  const w = [0.6 + rnd(), 0.6 + rnd(), 0.6 + rnd()];
+  const sum = w[0] + w[1] + w[2], budget = 0.60 + rnd() * 0.12;
+  const orders = w.map(v => Math.round(loafG * budget * v / sum / 10) * 10);
+  return {poly, tops: [], flour, coupe, crust: [], rings, seed, area, loafG, orders,
+          density: loafG / area};
+}
+
+// まん丸の一枚。誰もまだ手をつけていない
+function makeWhole(seed){
+  const rnd = xorshift32(seed * 69069 + 5);
+  const w1 = octave(rnd, 4), w2 = octave(rnd, 9);
+  const R = 150, N = 240, poly = [];
+  for (let i = 0; i < N; i++){                       // 定理を見せる回。職人が丁寧にのばした丸
+    const t = i / N, th = t * Math.PI * 2;
+    const r = R * (1 + 0.016*w1(t) + 0.007*w2(t));
+    poly.push({x: Math.cos(th) * r, y: Math.sin(th) * r});
+  }
+  const crust = poly.slice(); crust.push(poly[0]);   // 耳は一周つながっている
+  const flour = [];
+  for (let i = 0; i < 340 && flour.length < 60; i++){
+    const x = (rnd()*2-1) * R * 1.05, y = (rnd()*2-1) * R * 1.05;
+    if (inside(poly, x, y)) flour.push({x, y, r: 2 + rnd()*7, a: 0.08 + rnd()*0.2});
+  }
+  return {poly, tops: [], flour, coupe: [], crust, rings: [], seed, area: shoelace(poly)};
+}
+
+const makeShape = (seed, kind) =>
+  kind === 'pain'  ? makeBoule(seed) :
+  kind === 'dough' ? makeDough(seed) :
+  kind === 'wheel' ? makeWhole(seed) : makePizza(seed, kind === 'pizza');
+
+// 点Pを通る45°間隔の4直線で、8切れに割る（ピザの定理モード）
+function carve8(poly, P, baseAng){
+  const pieces = [];
+  for (let i = 0; i < 8; i++){
+    const a1 = baseAng + i * Math.PI/4, a2 = a1 + Math.PI/4;
+    const n1x = -Math.sin(a1), n1y = Math.cos(a1);
+    const n2x =  Math.sin(a2), n2y = -Math.cos(a2);
+    let cur = clipHalf(poly, -n1x, -n1y, n1x*P.x + n1y*P.y);
+    cur     = clipHalf(cur,  -n2x, -n2y, n2x*P.x + n2y*P.y);
+    pieces.push(cur);
+  }
+  return pieces;
+}
+
+/* ---------- 切る ---------- */
+const TOP_R = 13;
+
+// 単位法線 n と オフセット s（線: n·x = s）で切って集計
+function split(item, nx, ny, s){
+  const A = clipHalf(item.poly, -nx, -ny,  s);   // n·p >= s 側。topA と必ず同じ側
+  const B = clipHalf(item.poly,  nx,  ny, -s);   // n·p <= s 側
+  let ba = 0, bb = 0;
+  for (const b of item.tops || []){
+    const d = nx*b.x + ny*b.y - s;
+    if (Math.abs(d) < TOP_R * 0.55){ ba += 0.5; bb += 0.5; }   // 線がサラミを貫いたら半分こ
+    else if (d > 0) ba++; else bb++;
+  }
+  return {A, B, areaA: shoelace(A), areaB: shoelace(B), topA: ba, topB: bb};
+}
+
+// 角度 th での「面積がぴったり半分になる」オフセットを二分探索
+function balancedOffset(item, nx, ny){
+  let lo = -400, hi = 400;
+  for (let i = 0; i < 46; i++){
+    const mid = (lo + hi) / 2;
+    if (shoelace(clipHalf(item.poly, nx, ny, -mid)) > item.area / 2) hi = mid; else lo = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+// その角度で「切り落とし側がちょうど target g」になるオフセット
+function offsetForGrams(shape, nx, ny, target){
+  let lo = -420, hi = 420;                       // オフセットが増えるほど A 側は小さくなる
+  for (let i = 0; i < 46; i++){
+    const mid = (lo + hi) / 2;
+    if (shoelace(clipHalf(shape.poly, -nx, -ny, mid)) * shape.density > target) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+// 正解線のうち、プレイヤーの線に一番近いもの。
+// あわせて、サラミも等分できる「正解の窓」（角度の集合）を返す
+function ghostLine(item, userTh, useTops){
+  if (!useTops){
+    const nx = Math.cos(userTh), ny = Math.sin(userTh);
+    return {nx, ny, s: balancedOffset(item, nx, ny), okAngles: null};
+  }
+  let best = null;
+  const okAngles = [];
+  for (let i = 0; i < 720; i++){                       // ハムサンドイッチの定理より必ず見つかる
+    const th = i / 720 * Math.PI;
+    const nx = Math.cos(th), ny = Math.sin(th);
+    const s = balancedOffset(item, nx, ny);
+    const r = split(item, nx, ny, s);
+    const ok = r.topA === r.topB;
+    if (ok) okAngles.push(th);
+    let d = Math.abs(userTh - th) % Math.PI;
+    d = Math.min(d, Math.PI - d);
+    const score = (ok ? 0 : 10) + d;
+    if (!best || score < best.score) best = {nx, ny, s, score};
+  }
+  best.okAngles = okAngles;
+  return best;
+}
+
+/* ---------- 音（失敗してもゲームは止めない） ---------- */
+let ac = null;
+function audio(){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  if (!ac) ac = new AC();
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+const safe = fn => (...a) => { try { fn(...a); } catch (e) { /* 音は諦める */ } };
+
+const slice = safe(function(soft){
+  const c = audio(); if (!c) return;
+  const dur = soft ? 0.13 : 0.18;
+  const n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate);
+  const d = buf.getChannelData(0);
+  const decay = soft ? 1.6 : 3;
+  for (let i = 0; i < n; i++) d[i] = (Math.random()*2 - 1) * Math.pow(1 - i/n, decay);
+  const src = c.createBufferSource(); src.buffer = buf;
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q = soft ? 0.8 : 1.4;
+  bp.frequency.setValueAtTime(soft ? 320 : 900, c.currentTime);
+  bp.frequency.exponentialRampToValueAtTime(soft ? 700 : 4200, c.currentTime + dur*0.9);
+  const g = c.createGain(); g.gain.value = soft ? 0.34 : 0.28;
+  src.connect(bp).connect(g).connect(c.destination); src.start();
+});
+
+const chime = safe(function(perfect){
+  const c = audio(); if (!c) return;
+  const f = perfect ? [784, 1175, 1568] : [523, 659];
+  f.forEach((hz, i) => {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.value = hz;
+    const t = c.currentTime + i * 0.07;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.16, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + 1.2);
+  });
+});
+
+/* ---------- 描画 ---------- */
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let VIEW = 380, VW = 380, VH = 380, CX = 190, CY = 190, DPR = 1;
+
+function fit(){
+  const r = cv.getBoundingClientRect();
+  DPR = Math.min(devicePixelRatio || 1, 2.5);
+  VW = Math.max(1, r.width); VH = Math.max(1, r.height);
+  cv.width = VW * DPR; cv.height = VH * DPR;
+  VIEW = Math.min(VW, VH);            // 拡大率は短い方に合わせる。潰れても はみ出さない
+  CX = VW / 2; CY = VH / 2;
+}
+
+let rot = 0;                                   // 切り口を縦に立てるための回転
+function toScreen(p){
+  const k = VIEW/380, c = Math.cos(rot), n = Math.sin(rot);
+  return {x: CX + (p.x*c - p.y*n) * k, y: CY + (p.x*n + p.y*c) * k};
+}
+function toWorld(x, y){
+  const k = VIEW/380, c = Math.cos(rot), n = Math.sin(rot);
+  const X = (x - CX) / k, Y = (y - CY) / k;
+  return {x: X*c + Y*n, y: -X*n + Y*c};
+}
+
+function path(poly, dx = 0, dy = 0){
+  ctx.beginPath();
+  poly.forEach((p, i) => {
+    const q = toScreen(p);
+    i ? ctx.lineTo(q.x + dx, q.y + dy) : ctx.moveTo(q.x + dx, q.y + dy);
+  });
+  ctx.closePath();
+}
+
+function drawSalami(p, dx = 0, dy = 0){
+  const q = toScreen(p), s = TOP_R * (VIEW/380);
+  ctx.save(); ctx.translate(q.x + dx, q.y + dy); ctx.rotate(rot + p.rot);
+  ctx.beginPath(); ctx.arc(0, s*0.09, s, 0, 7);          // 縁が反り返って、影が落ちる
+  ctx.fillStyle = '#7e1c18'; ctx.fill();
+  ctx.beginPath(); ctx.arc(0, -s*0.05, s*0.94, 0, 7);
+  ctx.fillStyle = '#bc352b'; ctx.fill();
+  ctx.beginPath(); ctx.arc(-s*0.16, -s*0.2, s*0.62, 0, 7);
+  ctx.fillStyle = 'rgba(214,88,72,.5)'; ctx.fill();      // 脂が浮いた照り
+  ctx.fillStyle = 'rgba(255,240,228,.6)';
+  for (const f of p.fat || []){                          // 脂の粒
+    ctx.beginPath(); ctx.arc(f.x*s, f.y*s, f.r*s, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+let item, cut = null, ghost = null, sep = 0, cutting = false, sepDir = 1, kindNow = 'area';
+
+const PAL = {
+  pizza: {deep:'#7d3f14', mid:'#b06a28', top:['#f6e6b4','#e6c880'], edge:'rgba(105,55,18,.5)',  h:8,
+          spot:'168,92,30'},
+  dough: {deep:'#9d8a5e', mid:'#c2a878', top:['#f7eeda','#e2cfa8'], edge:'rgba(125,100,58,.3)', h:9,
+          spot:'255,252,244'},
+  pain:  {deep:'#5e3110', mid:'#96551f', top:['#d8b177','#c1955c'], edge:'rgba(80,42,14,.55)', h:17,
+          spot:'255,253,246'}
+};
+const palOf = k => PAL[k === 'pain' ? 'pain' : k === 'dough' ? 'dough' : 'pizza'];
+
+// クープは切れ込みではなく、開いた口。中身が焼けて、片側の縁がめくれ上がる
+function drawCoupe(c, dx, dy){
+  const k = VIEW/380;
+  const px = Math.cos(c.ang + Math.PI/2), py = Math.sin(c.ang + Math.PI/2);
+  const at = (t, bulge) => ({x: c.a.x + (c.b.x - c.a.x)*t + px*bulge,
+                             y: c.a.y + (c.b.y - c.a.y)*t + py*bulge});
+  const lens = (w, shift) => {                 // 紡錘形。両端でぴたりと閉じる
+    const pts = [];
+    for (let i = 0; i <= 20; i++){ const t = i/20;
+      pts.push(at(t,  Math.sin(Math.PI*t) * w + Math.sin(Math.PI*t) * shift)); }
+    for (let i = 20; i >= 0; i--){ const t = i/20;
+      pts.push(at(t, -Math.sin(Math.PI*t) * w + Math.sin(Math.PI*t) * shift)); }
+    return pts;
+  };
+  const fill = (pts, style) => {
+    ctx.beginPath();
+    pts.forEach((p, i) => { const q = toScreen(p);
+      i ? ctx.lineTo(q.x+dx, q.y+dy) : ctx.moveTo(q.x+dx, q.y+dy); });
+    ctx.closePath(); ctx.fillStyle = style; ctx.fill();
+  };
+
+  fill(lens(c.w, 0), '#3d1d06');                             // 開いた口の底の影
+  const g = ctx.createLinearGradient(0, dy, 0, VH + dy);     // 焼けた中身
+  g.addColorStop(0, '#e09a3e'); g.addColorStop(1, '#a85f21');
+  fill(lens(c.w * 0.74, -c.w * 0.2), g);
+
+  ctx.save(); ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.beginPath();                                            // めくれ上がった耳
+  for (let i = 0; i <= 20; i++){ const t = i/20;
+    const q = toScreen(at(t, Math.sin(Math.PI*t) * c.w));
+    i ? ctx.lineTo(q.x+dx, q.y+dy) : ctx.moveTo(q.x+dx, q.y+dy); }
+  ctx.lineWidth = 5.5*k; ctx.strokeStyle = 'rgba(250,244,228,.92)'; ctx.stroke();
+  ctx.lineWidth = 2.0*k; ctx.strokeStyle = 'rgba(163,96,34,.75)'; ctx.stroke();
+  ctx.beginPath();                                            // 反対側の縁は、焦げて締まる
+  for (let i = 0; i <= 20; i++){ const t = i/20;
+    const q = toScreen(at(t, -Math.sin(Math.PI*t) * c.w));
+    i ? ctx.lineTo(q.x+dx, q.y+dy) : ctx.moveTo(q.x+dx, q.y+dy); }
+  ctx.lineWidth = 2.5*k; ctx.strokeStyle = 'rgba(92,45,12,.8)'; ctx.stroke();
+  ctx.restore();
+}
+
+function drawPiece(poly, dx, dy){
+  const P = palOf(kindNow);
+  const H = P.h * (VIEW/380);
+  path(poly, dx, dy + H);      ctx.fillStyle = P.deep; ctx.fill();   // 厚み
+  path(poly, dx, dy + H*0.5);  ctx.fillStyle = P.mid;  ctx.fill();
+  path(poly, dx, dy);
+  const g = ctx.createLinearGradient(0, dy, 0, VH + dy);
+  g.addColorStop(0, P.top[0]); g.addColorStop(1, P.top[1]);
+  ctx.fillStyle = g; ctx.fill();
+
+  ctx.save(); path(poly, dx, dy); ctx.clip();      // 断面で切られたサラミは半分だけ写る
+  const k = VIEW/380;
+  for (const rr of item.rings){                    // 発酵かごの跡。尾根に粉がたまる
+    ctx.beginPath();
+    for (let i = 0; i <= 56; i++){
+      const t = i/56 * Math.PI*2;
+      const q = toScreen({x: Math.cos(t)*rr, y: Math.sin(t)*rr});
+      i ? ctx.lineTo(q.x+dx, q.y+dy) : ctx.moveTo(q.x+dx, q.y+dy);
+    }
+    ctx.closePath();
+    ctx.lineWidth = 6.4*k; ctx.strokeStyle = 'rgba(250,246,236,.72)'; ctx.stroke();
+    ctx.lineWidth = 1.4*k; ctx.strokeStyle = 'rgba(255,255,252,.5)';  ctx.stroke();
+  }
+  if (item.rings.length){                          // 縁ほど強く焼ける
+    const c0 = toScreen({x: 0, y: 0});
+    const rg = ctx.createRadialGradient(c0.x+dx, c0.y+dy, 46*k, c0.x+dx, c0.y+dy, 160*k);
+    rg.addColorStop(0, 'rgba(110,54,16,0)'); rg.addColorStop(1, 'rgba(92,44,12,.5)');
+    ctx.fillStyle = rg; ctx.fillRect(0, 0, VW, VH);
+  }
+  for (const f of item.flour){                     // 焼き色 / 打ち粉
+    const q = toScreen(f);
+    ctx.beginPath(); ctx.arc(q.x + dx, q.y + dy, f.r, 0, 7);
+    ctx.fillStyle = 'rgba(' + P.spot + ',' + f.a + ')'; ctx.fill();
+  }
+  if (item.crust.length){                          // 耳。丸い縁にだけ付き、切り口には無い
+    ctx.beginPath();
+    item.crust.forEach((q, i) => {
+      const w = toScreen(q);
+      i ? ctx.lineTo(w.x + dx, w.y + dy) : ctx.moveTo(w.x + dx, w.y + dy);
+    });
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.lineWidth = 30*k; ctx.strokeStyle = '#a3541f'; ctx.stroke();
+    ctx.lineWidth = 17*k; ctx.strokeStyle = '#d99b4e'; ctx.stroke();
+    ctx.lineWidth = 7*k;  ctx.strokeStyle = 'rgba(240,201,130,.7)'; ctx.stroke();
+  }
+  for (const c of item.coupe) drawCoupe(c, dx, dy);
+  for (const b of item.tops) drawSalami(b, dx, dy);
+  ctx.restore();
+
+  path(poly, dx, dy);
+  ctx.strokeStyle = P.edge; ctx.lineWidth = 1.2; ctx.stroke();
+}
+
+function render(){
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, VW, VH);
+
+  if (kindNow === 'wheel'){
+    if (!wheel){ drawPiece(item.poly, 0, 0); return; }
+    const k = VIEW/380;
+    const off = [];
+    for (let i = 0; i < 8; i++){
+      const pc = wheel.pieces[i];
+      if (!pc.length){ off.push(null); continue; }
+      let gx = 0, gy = 0;
+      for (const q of pc){ gx += q.x; gy += q.y; }
+      gx /= pc.length; gy /= pc.length;
+      const dn = Math.hypot(gx - wheel.P.x, gy - wheel.P.y) || 1;
+      const d = wheel.t * 10 * k;
+      off.push({x: (gx - wheel.P.x)/dn * d, y: (gy - wheel.P.y)/dn * d});
+    }
+    for (let i = 0; i < 8; i++) if (off[i]) drawPiece(wheel.pieces[i], off[i].x, off[i].y);
+    if (wheel.t > 0.02){                       // 交互の色。1つ飛ばしで同じ皿へ
+      ctx.save(); ctx.globalAlpha = Math.min(1, wheel.t) * 0.30;
+      for (let i = 0; i < 8; i++){
+        if (!off[i]) continue;
+        path(wheel.pieces[i], off[i].x, off[i].y);
+        ctx.fillStyle = i % 2 ? '#3f86e8' : '#d7402b';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    const q0 = toScreen(wheel.P);              // 刺した点
+    ctx.beginPath(); ctx.arc(q0.x, q0.y, 4.5, 0, 7);
+    ctx.fillStyle = '#e6cf7a'; ctx.fill();
+    return;
+  }
+
+  if (kindNow === 'dough'){
+    const hide = showBefore && lastParent ? lastKids : [];
+    const list = pieces.filter(q => !hide.includes(q));
+    if (showBefore && lastParent) list.push(lastParent);
+    for (const q of list) drawPiece(q.poly, q.ox, q.oy);
+
+    const act = toCut[0];
+    if (act && !done && !showBefore){                // いま切る生地
+      ctx.save();
+      ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(230,207,122,.85)';
+      path(act.poly, act.ox, act.oy); ctx.stroke();
+      ctx.restore();
+    }
+    const on = showBefore ? lastParent : act;
+    if (on && cut && (drag || ghost)){               // 線は、その生地の上にだけ引かれる
+      ctx.save(); path(on.poly, on.ox, on.oy); ctx.clip();
+      if (ghost){
+        ctx.setLineDash([7, 6]); ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(230,207,122,.95)';
+        lineAcross(ghost.nx, ghost.ny, ghost.s, on.ox, on.oy);
+        ctx.setLineDash([]);
+      }
+      ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,255,255,.92)';
+      lineAcross(cut.nx, cut.ny, cut.s, on.ox, on.oy);
+      ctx.restore();
+    }
+    return;
+  }
+
+  if (choosing && cut){                             // どちらを渡すか、決まっていない
+    const ax = cut.nx * chooseSep, ay = cut.ny * chooseSep;
+    drawPiece(pieceA,  ax,  ay);
+    drawPiece(pieceB, -ax, -ay);
+    ctx.save();
+    ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(230,207,122,.8)';
+    path(pieceA,  ax,  ay); ctx.stroke();
+    path(pieceB, -ax, -ay); ctx.stroke();
+    ctx.restore();
+  } else if (cutting && cut && kindNow === 'pain'){
+    drawPiece(restPoly, restDx, restDy);            // 残りは元の場所へ。渡す分は離れていく
+    ctx.save(); ctx.globalAlpha = soldAlpha;
+    drawPiece(soldPoly, soldDx, soldDy);
+    ctx.restore();
+  } else if (cutting && cut){
+    const r = split(item, cut.nx, cut.ny, cut.s);
+    drawPiece(r.A,  sepDir * sep, 0);               // 回したので、必ず左右に開く
+    drawPiece(r.B, -sepDir * sep, 0);
+  } else {
+    const shown = (showBefore && painBefore) ? painBefore : item.poly;
+    drawPiece(shown, 0, 0);
+  }
+
+  if (ghost){
+    if (ghost.okAngles && ghost.okAngles.length){    // 正解の窓。この向きなら、サラミも半分にできる
+      const c0 = toScreen({x: 0, y: 0}), RR = 178 * (VIEW/380);
+      ctx.save(); ctx.fillStyle = 'rgba(230,207,122,.10)';
+      let a0 = null, prev = null;
+      const flush = (from, to) => {
+        for (const base of [0, Math.PI]){            // 線は向きを持たないので、反対側にも同じ窓
+          ctx.beginPath(); ctx.moveTo(c0.x, c0.y);
+          ctx.arc(c0.x, c0.y, RR, rot + base + from - Math.PI/2, rot + base + to - Math.PI/2);
+          ctx.closePath(); ctx.fill();
+        }
+      };
+      for (const th of ghost.okAngles){
+        if (a0 === null){ a0 = prev = th; continue; }
+        if (th - prev > 0.02){ flush(a0, prev); a0 = th; }
+        prev = th;
+      }
+      if (a0 !== null) flush(a0, prev);
+      ctx.restore();
+    }
+    ctx.save();                                      // 正解線（薄く重ねる）
+    ctx.setLineDash([7, 6]); ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(230,207,122,.85)';
+    lineAcross(ghost.nx, ghost.ny, ghost.s);
+    ctx.restore();
+  }
+  if (cut && !cutting && !choosing && (drag || ghost)){
+    ctx.save();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,255,255,.9)';
+    lineAcross(cut.nx, cut.ny, cut.s);
+    ctx.restore();
+  }
+}
+
+function lineAcross(nx, ny, s, ox = 0, oy = 0){
+  const dx = -ny, dy = nx, L = 900;
+  const a = toScreen({x: nx*s - dx*L, y: ny*s - dy*L});
+  const b = toScreen({x: nx*s + dx*L, y: ny*s + dy*L});
+  ctx.beginPath(); ctx.moveTo(a.x + ox, a.y + oy); ctx.lineTo(b.x + ox, b.y + oy); ctx.stroke();
+}
+
+/* ---------- 天秤 ---------- */
+const svg = document.getElementById('scale');
+let tilt = 0, tiltTo = 0;
+
+let scaleL = '', scaleR = '', scaleWeight = false;
+
+function drawScale(){
+  const cx = 260, py = 40, L = 150, a = tilt * Math.PI / 180;
+  const lx = cx - L*Math.cos(a), ly = py - L*Math.sin(a);
+  const rx = cx + L*Math.cos(a), ry = py + L*Math.sin(a);
+  const lc = t => t === '赤' ? '#e08a7d' : t === '青' ? '#7da9e0' : '#e8e2d4';
+  const txt = (x, y, t) => t ? `<text x="${x}" y="${y+70}" text-anchor="middle" fill="${lc(t)}"
+      font-size="16" font-family="ui-monospace,Menlo,monospace">${t}</text>` : '';
+  const plate = (x, y, label, wt) => `
+    <line x1="${x}" y1="${y}" x2="${x}" y2="${y+34}" stroke="#8a7328" stroke-width="1.5"/>
+    ${wt ? `<path d="M${x-14} ${y+34} L${x-9} ${y+14} L${x+9} ${y+14} L${x+14} ${y+34} Z" fill="#e6cf7a"/>` : ''}
+    <path d="M${x-46} ${y+34} L${x+46} ${y+34} L${x+34} ${y+46} L${x-34} ${y+46} Z"
+          fill="#c9a227" opacity=".9"/>
+    ${txt(x, y, label)}`;
+  svg.innerHTML = `
+    <path d="M260 40 L236 138 L284 138 Z" fill="#1e2c3f" stroke="#2b3d54"/>
+    <rect x="200" y="138" width="120" height="6" rx="3" fill="#2b3d54"/>
+    <line x1="${lx}" y1="${ly}" x2="${rx}" y2="${ry}" stroke="#c9a227" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="260" cy="40" r="7" fill="#e6cf7a"/>
+    ${plate(lx, ly, scaleL, scaleWeight)} ${plate(rx, ry, scaleR, false)}`;
+}
+
+function animateScale(){
+  tilt += (tiltTo - tilt) * 0.12;
+  if (Math.abs(tiltTo - tilt) > 0.02){ drawScale(); requestAnimationFrame(animateScale); }
+  else { tilt = tiltTo; drawScale(); }
+}
+
+/* ---------- ゲーム進行 ---------- */
+const $ = id => document.getElementById(id);
+
+// iframe 越しだと window.onerror が「Script error.」になるので、自前で握って中身を出す
+function report(e){
+  const m = (e && (e.message || e)) + '';
+  $('verdict').innerHTML = '<span style="font-family:var(--mono);font-size:11px;color:#d7402b">'
+    + m.replace(/</g, '&lt;') + '</span>';
+  $('verdict').className = 'verdict on';
+  console.error(e);
+}
+const guard = fn => (...a) => { try { return fn(...a); } catch (e) { report(e); } };
+const mode = () => document.querySelector('input[name=m]:checked').value;
+let seedNo = 0, drag = null, gen = 0;   // gen: 古いアニメーションループを無効化する世代番号
+let orderIdx = 0, errSum = 0, done = false;
+let restPoly = [], soldPoly = [], soldDx = 0, soldDy = 0, soldAlpha = 1;
+let painBefore = null, painTarget = 0, showBefore = false;   // 答え合わせ用に、切る前の形を覚えておく
+let choosing = false, pieceA = [], pieceB = [], chooseSep = 0, restDx = 0, restDy = 0;
+let wheel = null;    // ふしぎな8切れ: {P, ang, pieces, t(0..1 アニメ)}
+let judgedCut = null;   // 判定に使った線。あとからの空タップで cut が消えても、答え合わせはこれで引く
+// パン生地：一片は {poly, ox, oy}。toCut[0] が「いま切る生地」
+let pieces = [], toCut = [], cutsDone = 0, lastParent = null, lastKids = [];
+const gOf = poly => shoelace(poly) * item.density;
+const cxOf = pc => {                                  // 画面上での中心（左右どちらにあるか）
+  let x = 0; for (const q of pc.poly) x += q.x;
+  return toScreen({x: x / pc.poly.length, y: 0}).x + pc.ox;
+};
+const gramsOf = poly => shoelace(poly) * item.density;
+const restG   = () => gramsOf(item.poly);
+
+function newItem(n){
+  gen++;
+  seedNo = n ?? (1000 + Math.floor(Math.random() * 9000));
+  kindNow = mode();
+  item = makeShape(seedNo, kindNow);
+  cut = ghost = null; sep = 0; rot = 0; cutting = false; tiltTo = 0;
+  orderIdx = 0; errSum = 0; done = false;
+  painBefore = null; showBefore = false; choosing = false; chooseSep = 0;
+  pieces = []; toCut = []; cutsDone = 0; lastParent = null; lastKids = []; wheel = null; judgedCut = null;
+  if (kindNow === 'dough'){
+    const root = {poly: item.poly, ox: 0, oy: 0};
+    pieces = [root]; toCut = [root];
+  }
+  scaleL = scaleR = ''; scaleWeight = false;
+  $('seed').textContent = '#' + seedNo;
+  $('readout').innerHTML = '';
+  $('verdict').className = 'verdict';
+  $('ghost').disabled = true;
+  $('again').disabled = true;
+  $('again').style.display = kindNow === 'pizza' ? '' : 'none';  // 連続で切るモードは、戻せないのが背骨
+  showTask();
+  fit(); render(); animateScale();
+}
+
+function showTask(){
+  if (kindNow === 'pizza'){
+    $('next').textContent = '次のピザ';
+    $('hint').innerHTML = '指でなぞると、その線で切れます。'
+      + '<br>答え合わせを押すと、閉じて正解の線が金色で重なります。';
+    $('task').textContent = 'ピザも サラミも ぴったり半分に';
+    return;
+  }
+  if (kindNow === 'wheel'){
+    $('next').textContent = '次の一枚';
+    $('hint').innerHTML = '<b style="color:var(--brass-l)">ピザの上を、指で1回トンと押す</b>だけです。'
+      + 'その場所から4本の線が伸びて、8切れになります。<br>'
+      + '<span style="color:#e08a7d">赤</span>と<span style="color:#7da9e0">青</span>のお皿に1つ飛ばしで配ると、'
+      + 'ぴったり半分になる不思議。端を押すほど、切れ端はバラバラになります。';
+    $('task').textContent = done ? 'ふしぎな8切れ' : 'ピザの好きなところを、指でトンと押す';
+    return;
+  }
+  if (kindNow === 'dough'){
+    $('next').textContent = '次の生地';
+    $('hint').innerHTML = '<b style="color:var(--brass-l)">光っている生地</b>を半分に切ります。'
+      + '<br>最初の一刀のずれは、最後まで消えません。';
+    $('task').innerHTML = `<b style="font-family:var(--mono);font-size:19px">${item.doughG}g</b> の生地を`
+      + ` <b style="font-family:var(--mono);font-size:19px">${item.ballG}g</b> ずつ 4つに`
+      + `<span style="color:var(--dim);font-size:12px;letter-spacing:.06em">`
+      + (done ? '　分割おわり' : `　あと ${3 - cutsDone} 回`) + `</span>`;
+    return;
+  }
+  $('next').textContent = '次のカンパーニュ';
+  $('hint').innerHTML = '切ったあと、<b style="color:var(--brass-l)">渡す方をタップ</b>します。'
+    + '<br>どちら側から切ってもかまいません。渡したパンは戻りません。';
+  if (done){ $('task').textContent = '本日は完売'; return; }
+  const t = item.orders[orderIdx];
+  $('task').innerHTML = `<b style="font-family:var(--mono);font-size:19px">${t}g</b> ください`
+    + `<span style="color:var(--dim);font-size:12px;letter-spacing:.06em">`
+    + `　${orderIdx + 1}人目 / ${item.orders.length}人　残り ${Math.round(restG())}g</span>`;
+}
+
+const say = (t, cls) => { $('verdict').innerHTML = t; $('verdict').className = 'verdict on'; };
+
+function judgeWheel(){
+  done = true;
+  const g = wheel.pieces.map(shoelace);
+  const red  = g[0] + g[2] + g[4] + g[6];
+  const blue = g[1] + g[3] + g[5] + g[7];
+  const err = Math.abs(red - blue) / (red + blue);
+  scaleWeight = false; scaleL = '赤'; scaleR = '青';
+  tiltTo = Math.max(-16, Math.min(16, (blue - red) / (red + blue) * 900));  // わずかな差も見せる
+  animateScale();
+  $('readout').innerHTML = `赤 <b>${(red/(red+blue)*100).toFixed(2)}%</b> ‥ 青 <b>${(blue/(red+blue)*100).toFixed(2)}%</b>`;
+  say(err <= 0.002
+    ? '<span class="stars">★★★</span> 端に刺しても、半分は半分'
+    : err <= 0.008
+      ? 'ほぼ半分 <span style="font-size:13px;color:var(--dim)">ずれの分だけ、このピザは歪んでいる</span>'
+      : 'このピザ、けっこう歪んでる');
+  if (err <= 0.008) chime(err <= 0.002);
+  showTask();
+}
+
+function judge(){
+  judgedCut = cut && {...cut};
+  if (kindNow === 'pain') return judgePain();
+  const r = split(item, cut.nx, cut.ny, cut.s);
+  const err = Math.abs(r.areaA - r.areaB) / (r.areaA + r.areaB);
+  const topOK = kindNow !== 'pizza' || r.topA === r.topB;
+
+  // 画面で右にあるのは A とは限らない（回転が反転したとき）。見えている通りに傾ける
+  const right = sepDir > 0 ? r.areaA : r.areaB;
+  const left  = sepDir > 0 ? r.areaB : r.areaA;
+  scaleL = scaleR = ''; scaleWeight = false;
+  tiltTo = Math.max(-16, Math.min(16, (right - left) / (right + left) * 260));
+  animateScale();
+
+  $('readout').innerHTML = kindNow === 'pizza'
+    ? `サラミ <b>${r.topA}</b> ‥ <b>${r.topB}</b> &nbsp; ずれ <b>${(err*100).toFixed(2)}%</b>`
+    : `ずれ <b>${(err*100).toFixed(2)}%</b>`;
+
+  let text;
+  if (!topOK)            text = 'サラミの数がちがう';
+  else if (err <= 0.005)   text = 'ぴったり賞 <span class="stars">★★★</span>';
+  else if (err <= 0.02)    text = 'おしい <span class="stars">★★</span>';
+  else if (err <= 0.06)    text = 'まあまあ <span class="stars">★</span>';
+  else                     text = 'ざっくりすぎ';
+  say(text);
+  if (topOK && err <= 0.02) chime(err <= 0.005);
+  $('again').disabled = $('ghost').disabled = false;
+}
+
+function judgePain(){
+  const target = item.orders[orderIdx];
+  const got = Math.round(gramsOf(soldPoly));
+  const d = got - target;
+  errSum += Math.abs(d);
+
+  scaleWeight = true; scaleL = target + 'g'; scaleR = got + 'g';
+  tiltTo = Math.max(-16, Math.min(16, d / target * 240));
+  animateScale();
+
+  item.poly = restPoly; item.area = shoelace(restPoly);   // 切った分は戻らない
+  cutting = false;
+  $('readout').innerHTML = `${d >= 0 ? '+' : ''}${d}g &nbsp; ずれ合計 <b>${errSum}g</b>`;
+
+  const a = Math.abs(d);
+  let text;
+  if      (a <= 3)  text = 'ぴったり賞 <span class="stars">★★★</span>';
+  else if (a <= 10) text = 'おまけしとくね <span class="stars">★★</span>';
+  else if (a <= 25) text = 'まあ、ええか <span class="stars">★</span>';
+  else              text = d > 0 ? '大盤振る舞い' : 'ケチ';
+  if (a <= 10) chime(a <= 3);
+
+  orderIdx++;
+  if (orderIdx >= item.orders.length){
+    done = true;
+    say(text + `<br><span style="font-size:14px;letter-spacing:.1em">完売　ずれ合計 ${errSum}g　残り ${Math.round(restG())}g</span>`);
+  } else if (restG() < item.orders[orderIdx]){
+    done = true;
+    say(`パンが足りません<br><span style="font-size:13px;color:var(--dim)">残り ${Math.round(restG())}g に ${item.orders[orderIdx]}g のご注文</span>`);
+  } else {
+    say(text);
+  }
+  showTask();
+  $('ghost').disabled = false;
+  render();
+}
+
+function judgeDough(c1, c2){
+  judgedCut = cut && {...cut};
+  cutting = false;
+  const L = cxOf(c1) <= cxOf(c2) ? c1 : c2, R = L === c1 ? c2 : c1;
+  const gl = Math.round(gOf(L.poly)), gr = Math.round(gOf(R.poly));
+  scaleWeight = false; scaleL = gl + 'g'; scaleR = gr + 'g';
+  tiltTo = Math.max(-16, Math.min(16, (gr - gl) / (gr + gl) * 260));
+  animateScale();
+  $('ghost').disabled = false;
+
+  if (cutsDone < 3){                       // 途中は言葉を出さない。天秤と数字だけ
+    $('readout').innerHTML = `${gl}g &nbsp;‥&nbsp; ${gr}g`;
+    $('verdict').className = 'verdict';
+    showTask(); render(); return;
+  }
+
+  done = true;
+  const gs = pieces.slice().sort((a, b) => cxOf(a) - cxOf(b)).map(q => Math.round(gOf(q.poly)));
+  const dev = Math.max(...gs.map(v => Math.abs(v - item.ballG)));
+  $('readout').innerHTML = gs.join(' / ') + `g &nbsp; いちばんのずれ <b>${dev}g</b>`;
+  let text;
+  if      (dev <= 3)  text = 'ぴったり賞 <span class="stars">★★★</span>';
+  else if (dev <= 8)  text = '売り物になる <span class="stars">★★</span>';
+  else if (dev <= 16) text = 'まかない行き <span class="stars">★</span>';
+  else                text = 'ばらばら';
+  say(text);
+  if (dev <= 8) chime(dev <= 3);
+  showTask(); render();
+}
+
+/* 入力：なぞった向きから線を決める */
+function pt(e){
+  const r = cv.getBoundingClientRect();
+  const t = e.touches ? e.touches[0] : e;
+  return {x: t.clientX - r.left, y: t.clientY - r.top};
+}
+function setLine(p1, p2){
+  const dx = p2.x - p1.x, dy = p2.y - p1.y, len = Math.hypot(dx, dy);
+  if (len < 12) return false;
+  const nx = -dy/len, ny = dx/len;                 // 進行方向の法線
+  const o = (kindNow === 'dough' && toCut[0]) ? toCut[0] : {ox: 0, oy: 0};
+  const w = toWorld(p1.x - o.ox, p1.y - o.oy);     // その生地のずれを引いてから、線を決める
+  cut = {nx, ny, s: nx*w.x + ny*w.y};
+  return true;
+}
+
+function chooseAt(p){
+  const g = gen;
+  const w = toWorld(p.x, p.y);
+  const takeA = cut.nx*w.x + cut.ny*w.y - cut.s > 0;   // 線のどちら側を触ったか
+  soldPoly = takeA ? pieceA : pieceB;
+  restPoly = takeA ? pieceB : pieceA;
+  const sgn = takeA ? 1 : -1;
+  const sx0 =  cut.nx*chooseSep*sgn, sy0 =  cut.ny*chooseSep*sgn;
+  const rx0 = -cut.nx*chooseSep*sgn, ry0 = -cut.ny*chooseSep*sgn;
+  choosing = false; cutting = true; soldAlpha = 1;
+  const D = VIEW * 0.45, t0 = performance.now();
+  const ease = t => 1 - Math.pow(1 - t, 3);
+  const away = guard(function(){
+    if (g !== gen) return;
+    const q = Math.min(1, (performance.now() - t0) / 520), e = ease(q);
+    soldDx = sx0 + cut.nx*sgn*D*e; soldDy = sy0 + cut.ny*sgn*D*e;
+    restDx = rx0 * (1 - e);        restDy = ry0 * (1 - e);
+    soldAlpha = 1 - q*q;
+    render();
+    if (q < 1) requestAnimationFrame(away); else { restDx = restDy = 0; judge(); }
+  });
+  away();
+}
+
+cv.addEventListener('pointerdown', guard(e => {
+  if (cutting || done) return;
+  if (choosing) return chooseAt(pt(e));
+  if (kindNow === 'wheel'){
+    if (wheel) return;                               // もう刺してある
+    const p0 = pt(e), w = toWorld(p0.x, p0.y);
+    if (!inside(item.poly, w.x, w.y)) return;        // ピザの外
+    slice(false);
+    const g = gen;
+    const ang = 0.20 + xorshift32(item.seed * 31 + 7)() * Math.PI/4;
+    wheel = {P: w, ang, pieces: carve8(item.poly, w, ang), t: 0};
+    const t0 = performance.now();
+    const grow = guard(function(){
+      if (g !== gen) return;
+      wheel.t = Math.min(1, (performance.now() - t0) / 480);
+      render();
+      if (wheel.t < 1) requestAnimationFrame(grow); else judgeWheel();
+    });
+    grow();
+    return;
+  }
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  drag = pt(e); ghost = null; showBefore = false;
+}));
+cv.addEventListener('pointermove', guard(e => {
+  if (!drag) return;
+  if (setLine(drag, pt(e))) render();
+}));
+cv.addEventListener('pointercancel', guard(() => {
+  if (cutting || choosing) return;        // 切っている最中に線を消すと、その先で落ちる
+  drag = null; cut = null; render();
+}));
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+cv.addEventListener('pointerup', guard(e => {
+  if (!drag) return;
+  const ok = setLine(drag, pt(e));
+  drag = null;
+  if (!ok){ cut = null; render(); return; }
+
+  const act = kindNow === 'dough' ? toCut[0] : null;
+  const base = act ? act.poly : item.poly;
+  const A = clipHalf(base, -cut.nx, -cut.ny,  cut.s);      // n·p >= s 側
+  const B = clipHalf(base,  cut.nx,  cut.ny, -cut.s);
+  if (!A.length || !B.length){ cut = null; render(); return; }   // 空振りは、切った扱いにしない
+  slice(kindNow === 'dough');
+  const g = gen;
+
+  if (kindNow === 'dough'){
+    const c1 = {poly: A, ox: act.ox, oy: act.oy};
+    const c2 = {poly: B, ox: act.ox, oy: act.oy};
+    pieces.splice(pieces.indexOf(act), 1, c1, c2);
+    lastParent = act; lastKids = [c1, c2];
+    toCut.shift();
+    if (cutsDone === 0) toCut.push(c1, c2);   // 半分にした2つが、次に切る生地になる
+    cutsDone++; showBefore = false; cutting = true;
+    const G = VIEW * 0.024, t0 = performance.now();
+    const ease = t => 1 - Math.pow(1 - t, 3);
+    const open = guard(function(){
+      if (g !== gen) return;
+      const q = Math.min(1, (performance.now() - t0) / 300), e = ease(q);
+      c1.ox = act.ox + cut.nx*G*e; c1.oy = act.oy + cut.ny*G*e;
+      c2.ox = act.ox - cut.nx*G*e; c2.oy = act.oy - cut.ny*G*e;
+      render();
+      if (q < 1) requestAnimationFrame(open); else judgeDough(c1, c2);
+    });
+    open();
+    return;
+  }
+
+  if (kindNow === 'pain'){
+    pieceA = A; pieceB = B;
+    painBefore = item.poly; painTarget = item.orders[orderIdx];
+    choosing = true;
+    $('readout').innerHTML = ''; $('ghost').disabled = true;
+    scaleL = scaleR = ''; scaleWeight = false; tiltTo = 0; animateScale();
+    const GAP2 = VIEW * 0.05, t0 = performance.now();
+    const ease = t => 1 - Math.pow(1 - t, 3);
+    const open = guard(function(){
+      if (g !== gen) return;
+      const p = Math.min(1, (performance.now() - t0) / 340);
+      chooseSep = GAP2 * ease(p);
+      render();
+      if (p < 1) requestAnimationFrame(open);
+      else say('<span style="font-size:17px">どちらを渡す？</span>');
+    });
+    open();
+    return;
+  }
+
+  // 切り口が縦になるように回す向きを決める。回転は 90度以内に収める
+  let r = -Math.atan2(cut.ny, cut.nx), flip = 1;
+  while (r >   Math.PI/2){ r -= Math.PI; flip = -flip; }
+  while (r <= -Math.PI/2){ r += Math.PI; flip = -flip; }
+  const rotTo = r, GAP = VIEW * 0.065;
+  sepDir = flip; cutting = true;
+
+  const ease = t => 1 - Math.pow(1 - t, 3);
+  const t0 = performance.now();
+  const step = guard(function(){
+    if (g !== gen) return;
+    const e = performance.now() - t0;
+    const p1 = Math.min(1, e / 430);                 // 回す
+    const p2 = Math.min(1, Math.max(0, (e - 390) / 360));  // 開く
+    rot = rotTo * ease(p1);
+    sep = GAP * ease(p2);
+    render();
+    if (p2 < 1) requestAnimationFrame(step); else judge();
+  });
+  step();
+}));
+
+$('again').onclick = guard(() => resetSameSeed());
+function resetSameSeed(){
+  gen++;
+  cut = ghost = null; sep = 0; rot = 0; cutting = false; tiltTo = 0;
+  $('readout').innerHTML = ''; $('verdict').className = 'verdict';
+  $('again').disabled = $('ghost').disabled = true;
+  render(); animateScale();
+}
+$('ghost').onclick = guard(() => {
+  if (!cut && judgedCut) cut = {...judgedCut};   // 空タップで線が消えていても、判定した線で答える
+  if (!cut) return;
+  if (kindNow === 'dough'){
+    if (!lastParent) return;
+    // その生地を「ちょうど半分」にする線。狙ったグラムを取りにいくより、半分に割る方が必ず良い
+    const shape = {poly: lastParent.poly, area: shoelace(lastParent.poly)};
+    ghost = {nx: cut.nx, ny: cut.ny, s: balancedOffset(shape, cut.nx, cut.ny)};
+    showBefore = true; $('ghost').disabled = true; render();
+    return;
+  }
+  if (kindNow === 'pain'){
+    // 切ったあとのパンでは答えようがない。切る前の形に戻して線を引く
+    ghost = {nx: cut.nx, ny: cut.ny,
+             s: offsetForGrams({poly: painBefore, density: item.density}, cut.nx, cut.ny, painTarget)};
+    showBefore = true; $('ghost').disabled = true; render();
+    return;
+  }
+  ghost = ghostLine(item, Math.atan2(cut.ny, cut.nx), kindNow === 'pizza');
+  $('ghost').disabled = true;
+  const r0 = rot, s0 = sep, t0 = performance.now(), g = gen;
+  const close = guard(function(){          // 開いたままでは線が合わないので、閉じ直す
+    if (g !== gen) return;
+    const p = Math.min(1, (performance.now() - t0) / 420);
+    const e = 1 - Math.pow(1 - p, 3);
+    sep = s0 * (1 - e); rot = r0 * (1 - e);
+    if (p >= 1){ cutting = false; sep = 0; rot = 0; }
+    render();
+    if (p < 1) requestAnimationFrame(close);
+  });
+  close();
+});
+$('next').onclick = guard(() => newItem());
+document.querySelectorAll('input[name=m]').forEach(r => r.onchange = guard(() => newItem(seedNo)));
+addEventListener('resize', () => { fit(); render(); });
+
+newItem();
+
+// オフラインで動くようにする。file:// で直接開いたときは何もしない
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
